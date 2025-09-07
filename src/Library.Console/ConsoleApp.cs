@@ -2,7 +2,8 @@
 using Library.ApplicationCore.Entities;
 using Library.ApplicationCore.Enums;
 using Library.Console;
-using Library.Infrastructure.Data; // Add this for JsonData
+using System.Globalization;
+using Library.Infrastructure.Data;
 
 public class ConsoleApp
 {
@@ -17,22 +18,15 @@ public class ConsoleApp
     ILoanRepository _loanRepository;
     ILoanService _loanService;
     IPatronService _patronService;
+    JsonData _jsonData;
 
-    JsonData _jsonData; // Add JsonData field
-
-    public ConsoleApp(
-        ILoanService loanService,
-        IPatronService patronService,
-        IPatronRepository patronRepository,
-        ILoanRepository loanRepository,
-        JsonData jsonData // Add JsonData to constructor
-    )
+    public ConsoleApp(ILoanService loanService, IPatronService patronService, IPatronRepository patronRepository, ILoanRepository loanRepository, JsonData jsonData)
     {
         _patronRepository = patronRepository;
         _loanRepository = loanRepository;
         _loanService = loanService;
         _patronService = patronService;
-        _jsonData = jsonData; // Assign JsonData
+        _jsonData = jsonData;
     }
 
     public async Task Run()
@@ -242,7 +236,8 @@ public class ConsoleApp
         }
         else if (action == CommonActions.SearchBooks)
         {
-            return await SearchBooks();
+            await SearchBooks();
+            return ConsoleState.PatronDetails;
         }
 
         throw new InvalidOperationException("An input option is not handled.");
@@ -259,38 +254,28 @@ public class ConsoleApp
 
         await _jsonData.EnsureDataLoaded();
 
-        // Find the book by title (case-insensitive)
-        var book = _jsonData.Books?.FirstOrDefault(
-            b => b.Title.Equals(bookTitle, StringComparison.OrdinalIgnoreCase)
-        );
-
+        var book = _jsonData.Books!.FirstOrDefault(b => string.Equals(b.Title, bookTitle, StringComparison.OrdinalIgnoreCase));
         if (book == null)
         {
-            Console.WriteLine($"No book found with title: {bookTitle}");
+            Console.WriteLine($"No book found with the title \"{bookTitle}\".");
             return ConsoleState.PatronDetails;
         }
 
-        // Find the corresponding BookItem
-        var bookItem = _jsonData.BookItems?.FirstOrDefault(bi => bi.BookId == book.Id);
-
+        var bookItem = _jsonData.BookItems!.FirstOrDefault(bi => bi.BookId == book.Id);
         if (bookItem == null)
         {
-            Console.WriteLine($"No physical copy found for '{book.Title}'.");
+            Console.WriteLine($"No book item found for the title \"{book.Title}\".");
             return ConsoleState.PatronDetails;
         }
 
-        // Check for active loan (ReturnDate == null)
-        var activeLoan = _jsonData.Loans?.FirstOrDefault(
-            l => l.BookItemId == bookItem.Id && l.ReturnDate == null
-        );
-
-        if (activeLoan == null)
+        var loan = _jsonData.Loans!.FirstOrDefault(l => l.BookItemId == bookItem.Id && l.ReturnDate == null);
+        if (loan == null)
         {
-            Console.WriteLine($"'{book.Title}' is available for loan.");
+            Console.WriteLine($"\"{book.Title}\" is available for loan.");
         }
         else
         {
-            Console.WriteLine($"'{book.Title}' is on loan to another patron. The return due date is {activeLoan.DueDate}.");
+            Console.WriteLine($"\"{book.Title}\" is on loan to another patron. The return due date is {loan.DueDate.ToString("d", CultureInfo.InvariantCulture)}.");
         }
 
         return ConsoleState.PatronDetails;
